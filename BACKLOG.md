@@ -10,6 +10,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
+- [ ] [codecov:2026-11-29] **Raise patch coverage on PR #45: 91.6667% patched, 2 changed lines have no test coverage.** Files: scripts/prefetch_filebrowser_folder_icons.py (2 missing, 91.66%). Add tests for the uncovered lines. (codecov-pr:45, https://github.com/casonk/snowbridge/pull/45#issuecomment-7257056801)
 - [ ] [manual:2026-10-23] **Recover and reconcile the Air KeePass vault** — the small Air candidate could not be unlocked during the cold-start ingest and was not merged. Keep the original vault; verify the correct unlock credentials and file integrity, compare its contents against the consolidated master, then ingest any missing entries without overwriting conflicting records.
 
 - [ ] [manual:2026-10-15] **Ask GitHub Support to purge pre-rewrite commits** — this
