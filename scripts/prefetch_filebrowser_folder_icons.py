@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask File Browser to prefetch icons using JSON auth or Caddy mTLS proxy auth."""
+"""Ask File Browser to prefetch icons using JSON, Caddy mTLS or loopback proxy auth."""
 
 from __future__ import annotations
 
@@ -13,11 +13,20 @@ import sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from urllib.request import (
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 
 DEFAULT_CONFIG = Path.home() / ".config/snowbridge/folder-icons-scheduler.json"
 MAX_CONFIG_BYTES = 16 * 1024
 REQUEST_TIMEOUT_SECONDS = 20 * 60
+# The identity header and user that Caddy sets for File Browser proxy auth.
+PROXY_HEADER = "X-Snowbridge-Auth-User"
+PROXY_USER = "snowbridge"
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -82,12 +91,26 @@ def _read_config(path: Path) -> dict[str, str]:
         _validate_owned_file(value["client_cert_path"], private=False)
         _validate_owned_file(value["client_key_path"], private=True)
         _validate_owned_file(value["server_ca_path"], private=False)
-        if value["username"] != "snowbridge":
+        if value["username"] != PROXY_USER:
             raise ValueError(
                 "mTLS proxy identity must match Caddy's configured File Browser user 'snowbridge'"
             )
+    elif auth_method == "loopback-proxy":
+        valid_keys = {"auth_method", "base_url", "username"}
+        if set(value) != valid_keys:
+            raise ValueError(
+                "loopback proxy config must contain only auth_method, base_url, and username"
+            )
+        if not all(isinstance(value[key], str) and value[key] for key in valid_keys):
+            raise ValueError("loopback proxy values must be non-empty strings")
+        _validate_local_url(value["base_url"])
+        if value["username"] != PROXY_USER:
+            raise ValueError(
+                "loopback proxy identity must match Caddy's configured File Browser user "
+                "'snowbridge'"
+            )
     else:
-        raise ValueError("auth_method must be 'json' or 'mtls-proxy'")
+        raise ValueError("auth_method must be 'json', 'mtls-proxy', or 'loopback-proxy'")
     return value
 
 
@@ -164,13 +187,20 @@ def _request(
     data: bytes,
     token: str | None = None,
     ssl_context: ssl.SSLContext | None = None,
+    proxy_user: str | None = None,
 ) -> bytes:
     headers = {"Content-Type": "application/json"}
+    if proxy_user is not None:
+        headers[PROXY_HEADER] = proxy_user
     if token is not None:
         headers["X-Auth"] = token
     request = Request(url, data=data, headers=headers, method="POST")
     try:
-        opener = build_opener(_NoRedirect(), HTTPSHandler(context=ssl_context))
+        # Every permitted URL is local, so credentials never go through an
+        # HTTP proxy named in the environment.
+        opener = build_opener(
+            ProxyHandler({}), _NoRedirect(), HTTPSHandler(context=ssl_context)
+        )
         with opener.open(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             return response.read(1024 * 1024 + 1)
     except HTTPError as exc:
@@ -198,23 +228,40 @@ def _mtls_ssl_context(config: dict[str, str]) -> ssl.SSLContext:
 
 def prefetch(config: dict[str, str]) -> dict[str, object]:
     base_url = config["base_url"].rstrip("/")
+    auth_method = config.get("auth_method", "json")
     ssl_context = None
-    if config.get("auth_method", "json") == "mtls-proxy":
+    proxy_user = None
+    if auth_method == "mtls-proxy":
         ssl_context = _mtls_ssl_context(config)
+        login_data = b"{}"
+    elif auth_method == "loopback-proxy":
+        # Stand in for Caddy: send its identity header straight to the backend.
+        proxy_user = config["username"]
         login_data = b"{}"
     else:
         login_data = json.dumps(
             {"username": config["username"], "password": config["password"]}
         ).encode("utf-8")
     token = (
-        _request(f"{base_url}/api/login", login_data, ssl_context=ssl_context)
+        _request(
+            f"{base_url}/api/login",
+            login_data,
+            ssl_context=ssl_context,
+            proxy_user=proxy_user,
+        )
         .decode("utf-8")
         .strip()
     )
     if not token or token.count(".") != 2:
         raise RuntimeError("File Browser login did not return an auth token")
 
-    response = _request(f"{base_url}/api/foldericons/prefetch", b"{}", token, ssl_context)
+    response = _request(
+        f"{base_url}/api/foldericons/prefetch",
+        b"{}",
+        token,
+        ssl_context,
+        proxy_user,
+    )
     if len(response) > 1024 * 1024:
         raise RuntimeError("File Browser prefetch response exceeded 1 MiB")
     try:

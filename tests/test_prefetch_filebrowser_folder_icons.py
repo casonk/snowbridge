@@ -118,6 +118,70 @@ class PrefetchFileBrowserFolderIconsTests(unittest.TestCase):
         self.assertEqual(request.call_args_list[1].args[2], "header.payload.signature")
         self.assertIs(request.call_args_list[1].args[3], fake_context)
 
+    def _loopback_config(self, **changes: str) -> dict[str, str]:
+        return {
+            "auth_method": "loopback-proxy",
+            "base_url": "http://127.0.0.1:8080",
+            "username": "snowbridge",
+            **changes,
+        }
+
+    def test_reads_loopback_proxy_config(self) -> None:
+        path = self._config_file(self._loopback_config())
+
+        self.assertEqual(module._read_config(path), self._loopback_config())
+
+    def test_loopback_proxy_rejects_unsafe_configs(self) -> None:
+        cases = (
+            ({"base_url": "http://files.snowbridge.internal"}, "loopback"),
+            ({"base_url": "http://192.0.2.10:8080"}, "loopback"),
+            ({"username": "admin"}, "identity must match"),
+            ({"password": "test-only-password"}, "must contain only"),
+        )
+        for changes, message in cases:
+            with self.subTest(changes=changes):
+                path = self._config_file(self._loopback_config(**changes))
+                with self.assertRaisesRegex(ValueError, message):
+                    module._read_config(path)
+
+    def test_loopback_proxy_sends_identity_header_without_a_password(self) -> None:
+        opener = MagicMock()
+        responses = [b"header.payload.signature", b'{"folders_generated": 3}']
+        opener.open.return_value.__enter__.return_value.read.side_effect = responses
+        environment = {"http_proxy": "http://192.0.2.1:3128", "no_proxy": ""}
+
+        with (
+            patch.dict(os.environ, environment),
+            patch.object(module, "build_opener", return_value=opener) as build,
+        ):
+            result = module.prefetch(self._loopback_config())
+
+        self.assertEqual(result["folders_generated"], 3)
+        login, prefetch = (call.args[0] for call in opener.open.call_args_list)
+        self.assertEqual(login.full_url, "http://127.0.0.1:8080/api/login")
+        self.assertEqual(login.data, b"{}")
+        for request in (login, prefetch):
+            # urllib stores header names capitalised.
+            self.assertEqual(request.get_header("X-snowbridge-auth-user"), "snowbridge")
+        self.assertEqual(prefetch.get_header("X-auth"), "header.payload.signature")
+        self.assertEqual(build.call_args.args[0].proxies, {})
+
+    def test_password_login_sends_no_identity_header(self) -> None:
+        opener = MagicMock()
+        responses = [b"header.payload.signature", b"{}"]
+        opener.open.return_value.__enter__.return_value.read.side_effect = responses
+        config = {
+            "base_url": "http://127.0.0.1:8080",
+            "username": "folder-icons-scheduler",
+            "password": "test-only-password",
+        }
+
+        with patch.object(module, "build_opener", return_value=opener):
+            module.prefetch(config)
+
+        for call in opener.open.call_args_list:
+            self.assertIsNone(call.args[0].get_header("X-snowbridge-auth-user"))
+
 
 if __name__ == "__main__":
     unittest.main()
