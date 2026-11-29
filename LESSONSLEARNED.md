@@ -11,6 +11,7 @@
 
 ## Lessons
 
+- Adding an interactive gate (such as a PIN) in front of a web hostname breaks every unattended client of that hostname. List the timers and scripts that call it before enabling the gate, give each a non-interactive path, and run each once afterwards; a client certificate alone no longer proves a job still works.
 - Run cosmetic AI enrichment from a scheduled, authenticated prefetch path;
   browser reads should return cached results without waiting on inference. Keep
   generated suggestions separate from manual overrides, key both to the

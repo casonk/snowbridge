@@ -183,6 +183,7 @@ command -v systemctl >/dev/null 2>&1 || fail "systemctl is required for the user
 systemctl --user show-environment >/dev/null 2>&1 ||
   fail "the systemd user manager is not available"
 
+KEEP_LOOPBACK_AUTH=0
 if [[ "${AUTH_MODE}" == "mtls-proxy" ]]; then
   if [[ -e "${CREDENTIAL_FILE}" ]]; then
     [[ ! -L "${CREDENTIAL_FILE}" && -f "${CREDENTIAL_FILE}" ]] ||
@@ -205,8 +206,13 @@ print(f"{config.get('auth_method', 'json')}\t{config.get('username', '')}")
 PY
 )" || fail "cannot read existing scheduler credentials safely"
     IFS=$'\t' read -r stored_auth stored_user <<<"${stored_identity}"
-    [[ "${stored_auth}" == "mtls-proxy" && "${stored_user}" == "snowbridge" ]] ||
-      fail "existing credential file is not for the Snowbridge mTLS proxy identity; move it aside first"
+    [[ "${stored_auth}" == "mtls-proxy" || "${stored_auth}" == "loopback-proxy" ]] &&
+      [[ "${stored_user}" == "snowbridge" ]] ||
+      fail "existing credential file is not for the Snowbridge proxy identity; move it aside first"
+    if [[ "${stored_auth}" == "loopback-proxy" ]]; then
+      KEEP_LOOPBACK_AUTH=1
+      printf 'Keeping the existing loopback proxy scheduler config.\n'
+    fi
   fi
   read -r -p "Confirm mTLS is active, the proxy user 'snowbridge' has the share scope, and crew-chief has the configured model [y/N]: " ready </dev/tty ||
     fail "an interactive terminal is required"
@@ -379,7 +385,9 @@ sudo "${REPO_ROOT}/scripts/check_filebrowser_backend.sh" \
   --env-file "${ENV_FILE}" --compose-file "${COMPOSE_FILE}" \
   --wait-attempts 10 --wait-sleep 3
 
-if [[ "${AUTH_MODE}" == "mtls-proxy" ]]; then
+if ((KEEP_LOOPBACK_AUTH)); then
+  printf '\n[5/7] Loopback proxy scheduler config kept; no client identity needed.\n'
+elif [[ "${AUTH_MODE}" == "mtls-proxy" ]]; then
   printf '\n[5/7] Preparing a dedicated mTLS client identity...\n'
   install -d -m 0700 "$(dirname "${CREDENTIAL_FILE}")"
   chmod 0700 "$(dirname "${CREDENTIAL_FILE}")"

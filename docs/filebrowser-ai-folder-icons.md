@@ -156,6 +156,22 @@ manually.
    strict-certificate policy for this connection while retaining CA-chain,
    certificate-time, and hostname verification.
 
+   If the web hostname asks for something a timer cannot answer, such as a PIN
+   gate in front of `private-vpn-mtls`, use loopback proxy auth instead. The
+   helper then calls the loopback backend directly and sends the identity header
+   Caddy would have set. The config holds no secret:
+
+   ```json
+   {"auth_method": "loopback-proxy", "base_url": "http://127.0.0.1:8080", "username": "snowbridge"}
+   ```
+
+   Save it as `~/.config/snowbridge/folder-icons-scheduler.json` with mode
+   `0600`. `base_url` must be loopback. Trust boundary: File Browser proxy auth
+   believes this header from anything that can reach the backend listener, so
+   keep that listener on loopback and use this only on a host where every local
+   account and process is trusted with the share. Re-running the activation
+   script keeps this config.
+
 7. Copy `config/clockwork/filebrowser-folder-icons.toml.template` to a local
    manifest, replace its `%h/git/util-repos/snowbridge` path with this checkout
    if needed, and install it through Clockwork:
