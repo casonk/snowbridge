@@ -47,6 +47,7 @@ The current baseline is:
 - `config/access/wireguard/`: WireGuard config examples (server and client peer);
   use `./util-repos/short-circuit/scripts/setup_wireguard.sh` to install them
 - `docs/host-setup.md`
+- `docs/dev-share.md`: the temporary `dev` drop folder and how it is processed
 - `docs/contributor-architecture-blueprint.md`
 - `docs/diagrams/repo-architecture.puml`
 - `docs/diagrams/repo-architecture.drawio`
