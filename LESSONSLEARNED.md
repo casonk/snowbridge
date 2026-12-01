@@ -11,6 +11,9 @@
 
 ## Lessons
 
+- File Browser creates folders `0750` and its umask masks group write, unlike Samba's `02770`. A host job that moves or removes shared folders needs File Browser's `--dirMode 0770` plus a default ACL on the target folder; verify with a real web upload, not only an SMB copy.
+- After scaling the File Browser pod down, wait for its database lock to be released, not for the pod object to disappear: the share volume can stay busy and keep the pod terminating long after the process exits. Run a privileged script end to end with stand-ins (`unshare --map-root-user`) before handing it over; a dry run does not exercise it.
+
 - Adding an interactive gate (such as a PIN) in front of a web hostname breaks every unattended client of that hostname. List the timers and scripts that call it before enabling the gate, give each a non-interactive path, and run each once afterwards; a client certificate alone no longer proves a job still works.
 - Run cosmetic AI enrichment from a scheduled, authenticated prefetch path;
   browser reads should return cached results without waiting on inference. Keep

@@ -18,6 +18,13 @@ One command, one setting: `deploy/deploy.sh up`. The mode is `dev` (the default,
 `config/deploy.example.env` copied to `config/deploy.local.env`, or the environment. Full guide:
 [`docs/deployment.md`](docs/deployment.md).
 
+## Dev share
+
+The share's `dev` folder is a temporary drop point for new development material.
+The portfolio control plane's repo mail routes each delivery to the owning
+repository, drafts backlog items there for review, and archives and expires the
+share copy. See [`docs/dev-share.md`](docs/dev-share.md).
+
 ## KeePass cold-start sync
 
 Snowbridge can host one authoritative KeePassXC vault, while a separate
