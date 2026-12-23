@@ -23,13 +23,35 @@ LUKS_NAME=setup                                 # /dev/mapper/setup = dm-3
 LUKS_UUID=e314bac2-d14e-48aa-8956-252530c4522d  # LUKS container on the USB drive
 FS_UUID=1e8050bf-248e-42a5-9e1f-53119e429800    # ext4 filesystem inside LUKS
 MOUNT_POINT=/mnt/setup
-# The share folders that live on this volume, as fstab lists them (targets of sources under MOUNT_POINT).
-mapfile -t BIND_TARGETS < <(awk -v root="${MOUNT_POINT}/" '!/^[[:space:]]*#/ && index($1, root) == 1 { print $2 }' /etc/fstab)
-
 if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
     echo "error: run as root (sudo)" >&2
     exit 1
 fi
+
+# The share folders that live on this volume, as fstab lists them (sources under
+# MOUNT_POINT). Refuse to touch anything unless every such entry is a usable bind
+# mount and there is at least one: otherwise the folders would stay unbound.
+BIND_ENTRIES=$(awk -v root="${MOUNT_POINT}/" '
+    /^[[:space:]]*#/ || index($1, root) != 1 { next }
+    NF < 4 || index($2, "/") != 1 || "," $4 "," !~ /,r?bind,/ {
+        print "error: malformed fstab entry: " $0 > "/dev/stderr"
+        bad = 1
+        next
+    }
+    { print $1 "\t" $2 }
+    END { exit bad }
+' /etc/fstab) || exit 1
+if [[ -z "${BIND_ENTRIES}" ]]; then
+    echo "error: no bind mounts of folders under ${MOUNT_POINT} found in /etc/fstab; nothing was changed." >&2
+    exit 1
+fi
+
+BIND_SOURCES=()
+BIND_TARGETS=()
+while IFS=$'\t' read -r source target; do
+    BIND_SOURCES+=("${source}")
+    BIND_TARGETS+=("${target}")
+done <<<"${BIND_ENTRIES}"
 
 # ── 1. Tear down mounts (best-effort; they may already be gone) ───────────────
 for target in "${BIND_TARGETS[@]}"; do
@@ -99,5 +121,20 @@ for target in "${BIND_TARGETS[@]}"; do
     echo "==> Binding ${target}…"
     mount "${target}"
 done
+
+# A bound folder is a mountpoint with the same identity as its source.
+unbound=0
+for i in "${!BIND_TARGETS[@]}"; do
+    target="${BIND_TARGETS[i]}"
+    source_id="$(stat -Lc '%d:%i' "${BIND_SOURCES[i]}" 2>/dev/null || true)"
+    target_id="$(stat -Lc '%d:%i' "${target}" 2>/dev/null || true)"
+    if ! mountpoint -q "${target}" || [[ -z "${source_id}" || "${source_id}" != "${target_id}" ]]; then
+        echo "error: ${target} is not bound to ${BIND_SOURCES[i]} after the remount." >&2
+        unbound=1
+    fi
+done
+if (( unbound )); then
+    exit 1
+fi
 
 echo "==> Done. ${MOUNT_POINT} is read-write."
