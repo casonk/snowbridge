@@ -46,3 +46,5 @@ Mark items `[x]` when complete and move them to Done.
 ## In Progress
 
 ## Done
+
+- [x] [codecov:2026-12-23] **Raise patch coverage on PR #45.** Covered the empty-value and unknown auth method rejections. (codecov-pr:45)
