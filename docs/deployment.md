@@ -75,6 +75,12 @@ A marker (`~/.local/state/snowbridge-files/deploy-mode`) records that the pod ho
 container stopped: recreating it would fight the forwarder for port 8080. The watchdog still probes the port and reports
 an unhealthy pod.
 
+A pod that starts before an encrypted volume is unlocked mounts the empty directory underneath the mountpoint, and keeps
+it after the unlock. The watchdog compares each share folder (device and inode) on the host with the same folder in the
+pod and, with `--restart` (as its timer runs it), restarts a pod that differs. It leaves the pod alone while a source
+folder is missing or cannot be read. It cannot help before the unlock: until then both sides see the same empty
+directory, and a web upload made in that window lands on the system disk, hidden once the volume mounts.
+
 ## Known limits
 
 - **Folder-icon generation.** The icon service reaches the local model over a unix socket in the config volume. A network

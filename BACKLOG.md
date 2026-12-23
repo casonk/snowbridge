@@ -10,8 +10,6 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
-- [ ] [manual:2026-12-22] **Keep the File Browser pod from serving an empty folder** - a pod that starts before an encrypted volume is unlocked mounts the bare directory underneath, so the folder looks empty (and web uploads land on the system disk) until the pod is restarted. Make the readiness check or the backend watchdog detect this and restart the pod.
-
 - [ ] [manual:2026-10-23] **Recover and reconcile the Air KeePass vault** — the small Air candidate could not be unlocked during the cold-start ingest and was not merged. Keep the original vault; verify the correct unlock credentials and file integrity, compare its contents against the consolidated master, then ingest any missing entries without overwriting conflicting records.
 
 - [ ] [manual:2026-10-15] **Ask GitHub Support to purge pre-rewrite commits** — this
@@ -47,6 +45,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Done
 
+- [x] [manual:2026-12-22] **Keep the File Browser pod from serving an empty folder** - the backend watchdog compares each share folder on the host with the pod and restarts a pod that differs (`scripts/check_filebrowser_backend.sh`; tested with stand-ins, not yet against the live pod).
 - [x] [manual:2026-12-23] **Run CI jobs only when relevant files change.** Jobs are skipped when a change cannot affect them (rules in `ci.yml`).
 - [x] [bug-sweep:2026-12-22] **Medium — fail recovery when no setup-volume bind targets are discovered.** Recovery now requires valid fstab bind entries before unmounting and checks each folder is bound afterwards.
 - [x] [codecov:2026-12-23] **Raise patch coverage on PR #45.** Covered the empty-value and unknown auth method rejections. (codecov-pr:45)
