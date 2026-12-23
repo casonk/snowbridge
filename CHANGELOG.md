@@ -4,6 +4,9 @@ All notable changes to `snowbridge` are documented here.
 
 ## Unreleased
 
+### Changed
+- CI: jobs are skipped when a change cannot affect them (rules in `ci.yml`).
+
 - `recover_setup_share.sh` now stops before unmounting anything when `/etc/fstab` lists no bind mount for the recovered volume or has a malformed entry for it, and fails if a share folder is not bound to its source after the remount, instead of reporting success.
 
 - `recover_setup_share.sh` takes the share folders on the recovered volume from `/etc/fstab` instead of hardcoding one, so a renamed or second folder is unmounted and bound again too.
