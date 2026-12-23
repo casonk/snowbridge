@@ -57,7 +57,13 @@ class CheckFileBrowserBackendTests(unittest.TestCase):
         return proc.pid
 
     def _run(self, **extra_env: str) -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "PATH": f"{self.bin}:/usr/bin:/bin", **extra_env}
+        env = {
+            **os.environ,
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            # Keep this machine's deploy-mode marker out of the test.
+            "SNOWBRIDGE_FILES_STATE_DIR": str(self.tmp),
+            **extra_env,
+        }
         return subprocess.run(
             ["bash", str(SCRIPT), "--url", "http://127.0.0.1:8080/"],
             capture_output=True,

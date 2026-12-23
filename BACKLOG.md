@@ -48,3 +48,4 @@ Mark items `[x]` when complete and move them to Done.
 ## Done
 
 - [x] [codecov:2026-12-23] **Raise patch coverage on PR #45.** Covered the empty-value and unknown auth method rejections. (codecov-pr:45)
+- [x] [codecov:2026-12-23] **Raise patch coverage on PR #39.** Covered the theme renderer's default search, failed write and success output. (codecov-pr:39)
