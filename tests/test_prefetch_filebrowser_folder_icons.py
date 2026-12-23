@@ -137,6 +137,8 @@ class PrefetchFileBrowserFolderIconsTests(unittest.TestCase):
             ({"base_url": "http://192.0.2.10:8080"}, "loopback"),
             ({"username": "admin"}, "identity must match"),
             ({"password": "test-only-password"}, "must contain only"),
+            ({"username": ""}, "non-empty strings"),
+            ({"auth_method": "basic"}, "auth_method must be"),
         )
         for changes, message in cases:
             with self.subTest(changes=changes):
