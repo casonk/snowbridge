@@ -278,3 +278,4 @@ Before any account becomes phone-visible, choose one behavior per account:
 
 Two-way sync remains unsupported until conflict ownership, deletion quarantine,
 version recovery, offline-node behavior, and restore testing are explicit.
+[Cloud publication modes](cloud-publication-modes.md) proposes those rules for review.

@@ -10,7 +10,7 @@ Mark items `[x]` when complete and move them to Done.
 
 ## Pending
 
-- [ ] [manual:2026-10-23] **Recover and reconcile the Air KeePass vault** — the small Air candidate could not be unlocked during the cold-start ingest and was not merged. Keep the original vault; verify the correct unlock credentials and file integrity, compare its contents against the consolidated master, then ingest any missing entries without overwriting conflicting records.
+- [ ] [manual:2026-10-23] **Recover and reconcile the Air KeePass vault** — the small Air candidate could not be unlocked during the cold-start ingest and was not merged. Keep the original vault; verify the correct unlock credentials and file integrity, compare its contents against the consolidated master, then ingest any missing entries without overwriting conflicting records. **Requires human:** unlock the Air vault with its real credentials and compare it against the master (vault access).
 
 - [ ] [manual:2026-10-15] **Ask GitHub Support to purge pre-rewrite commits** — this
   repository's published history was rewritten (most recently on 2026-10-15,
@@ -19,7 +19,7 @@ Mark items `[x]` when complete and move them to Done.
   of earlier pull requests, until Support garbage-collects them. The request
   is filed once for the whole portfolio from traction-control's backlog; mark
   this done when an old hash returns 404 here. Never push an old clone's
-  history back.
+  history back. **Requires human:** file the GitHub Support request and confirm an old hash returns 404.
 
 - [ ] [manual:2026-10-11] **Ask GitHub Support to purge pre-rewrite history** — `main`
   was rewritten on 2026-10-11 to remove a home public IPv4 address from
@@ -34,12 +34,12 @@ Mark items `[x]` when complete and move them to Done.
   desktop; do not paste them or the removed values into a public issue. After
   Support confirms, check that an old hash returns 404, then delete the local
   pre-rewrite bundles. Every other clone must re-clone or hard-reset to
-  `origin/main` and must not push its old history back.
+  `origin/main` and must not push its old history back. **Requires human:** open the GitHub Support ticket, then delete the local bundles and reset other clones.
 
 - [ ] [manual:2026-08-09] Design cloud publication modes after inventory-only
   onboarding: provider permission scope, read-only mesh browsing, one-way copy,
   deletion quarantine, version recovery, conflict ownership, offline-node
-  behavior, and restore tests. Do not enable `bisync` or mounts by default.
+  behavior, and restore tests. Do not enable `bisync` or mounts by default. Proposal written in `docs/cloud-publication-modes.md`. **Requires human:** review it and make the decisions it lists.
 
 ## In Progress
 
