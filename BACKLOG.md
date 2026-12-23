@@ -46,3 +46,5 @@ Mark items `[x]` when complete and move them to Done.
 ## In Progress
 
 ## Done
+
+- [x] [codecov:2026-12-23] **Raise patch coverage on PR #39.** Covered the theme renderer's default search, failed write and success output. (codecov-pr:39)

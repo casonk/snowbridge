@@ -66,6 +66,36 @@ class RenderFileBrowserThemeTests(unittest.TestCase):
         self.assertIn("#ffffff", (out / "custom.css").read_text(encoding="utf-8"))
         self.assertEqual(sorted(p.name for p in out.iterdir()), ["custom.css", "theme.js"])
 
+    def test_without_an_override_the_default_directories_are_searched(self) -> None:
+        with (
+            patch.dict("os.environ", {module.ENV_THEMES_DIR: ""}),
+            patch.object(module, "RENDERED_DIR", self.root / "nowhere"),
+            patch.object(module, "SIBLING_DIR", self.themes),
+        ):
+            css, _ = module.find_sources(None)
+        self.assertEqual(css.parent, self.themes)
+
+    def test_failed_write_keeps_the_old_file_and_no_temporary(self) -> None:
+        out = self.root / "branding"
+        module.render(out, self.themes)
+        before = (out / "custom.css").read_text(encoding="utf-8")
+        (self.themes / "theme.css").write_text("changed{}", encoding="utf-8")
+        with patch.object(module.os, "replace", side_effect=OSError("disk full")):
+            code = module.main(["--out", str(out), "--themes-dir", str(self.themes)])
+        self.assertEqual(code, 1)
+        self.assertEqual((out / "custom.css").read_text(encoding="utf-8"), before)
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["custom.css", "theme.js"])
+
+    def test_main_reports_each_file_written(self) -> None:
+        out = self.root / "branding"
+        with patch("builtins.print") as printed:
+            code = module.main(["--out", str(out), "--themes-dir", str(self.themes)])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            [call.args[0] for call in printed.call_args_list],
+            [f"wrote {out / 'custom.css'}", f"wrote {out / 'theme.js'}"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
