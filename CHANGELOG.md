@@ -4,6 +4,8 @@ All notable changes to `snowbridge` are documented here.
 
 ## Unreleased
 
+- `recover_setup_share.sh` takes the share folders on the recovered volume from `/etc/fstab` instead of hardcoding one, so a renamed or second folder is unmounted and bound again too.
+
 - Document the share's `dev` folder as a drop-folder source of traction-control's repo mail (`docs/dev-share.md`), and add `scripts/fix_web_upload_permissions.sh`: File Browser creates folders `0750`, so web-uploaded folders could not be moved or removed by the share group.
 
 - Add `loopback-proxy` auth to the folder icon prefetch helper, for hosts where the web hostname is behind a PIN gate that a timer cannot answer: it calls the loopback File Browser backend with the proxy identity header, and re-running activation keeps that config. The helper also ignores environment HTTP proxies, since every permitted URL is local.

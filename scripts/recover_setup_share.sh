@@ -23,8 +23,8 @@ LUKS_NAME=setup                                 # /dev/mapper/setup = dm-3
 LUKS_UUID=e314bac2-d14e-48aa-8956-252530c4522d  # LUKS container on the USB drive
 FS_UUID=1e8050bf-248e-42a5-9e1f-53119e429800    # ext4 filesystem inside LUKS
 MOUNT_POINT=/mnt/setup
-BIND_SOURCE=/mnt/setup/bully/info/receipt
-BIND_TARGET=/srv/snowbridge/share/receipt
+# The share folders that live on this volume, as fstab lists them (targets of sources under MOUNT_POINT).
+mapfile -t BIND_TARGETS < <(awk -v root="${MOUNT_POINT}/" '!/^[[:space:]]*#/ && index($1, root) == 1 { print $2 }' /etc/fstab)
 
 if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
     echo "error: run as root (sudo)" >&2
@@ -32,8 +32,10 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
 fi
 
 # ── 1. Tear down mounts (best-effort; they may already be gone) ───────────────
-echo "==> Unmounting ${BIND_TARGET}…"
-if mountpoint -q "${BIND_TARGET}" 2>/dev/null; then umount "${BIND_TARGET}"; fi
+for target in "${BIND_TARGETS[@]}"; do
+    echo "==> Unmounting ${target}…"
+    if mountpoint -q "${target}" 2>/dev/null; then umount "${target}"; fi
+done
 
 echo "==> Unmounting ${MOUNT_POINT}…"
 if mountpoint -q "${MOUNT_POINT}" 2>/dev/null; then umount -l "${MOUNT_POINT}"; fi
@@ -93,7 +95,9 @@ e2fsck -fy "${DEV}"
 echo "==> Mounting ${MOUNT_POINT}…"
 mount -t ext4 "${DEV}" "${MOUNT_POINT}"
 
-echo "==> Binding ${BIND_SOURCE} → ${BIND_TARGET}…"
-mount --bind "${BIND_SOURCE}" "${BIND_TARGET}"
+for target in "${BIND_TARGETS[@]}"; do
+    echo "==> Binding ${target}…"
+    mount "${target}"
+done
 
 echo "==> Done. ${MOUNT_POINT} is read-write."
