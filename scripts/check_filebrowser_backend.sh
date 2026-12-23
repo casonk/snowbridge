@@ -28,6 +28,10 @@ Usage: check_filebrowser_backend.sh [options]
 Probe the local File Browser backend with a GET request. With --restart,
 recreate the configured compose service if the backend is not returning the web UI.
 
+While the K3s pod serves, the host container is never touched. Instead each share folder is compared with what the
+pod has mounted (a pod that started before an encrypted volume was unlocked still sees the empty directory
+underneath); with --restart a pod that differs is restarted.
+
 Options:
   --restart               Recreate the File Browser service when the backend probe fails.
   --env-file PATH         File Browser env file. Default: config/web/filebrowser/filebrowser.env.local
@@ -239,6 +243,51 @@ restart_backend() {
     up -d --force-recreate filebrowser
 }
 
+pod_kubectl() {
+  # A root system unit has no kubeconfig of its own.
+  if [[ -z "${KUBECONFIG:-}" && -r /etc/rancher/k3s/k3s.yaml ]]; then
+    KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl -n snowbridge-files "$@"
+  else
+    kubectl -n snowbridge-files "$@"
+  fi
+}
+
+# Print the mount path of each share folder where the pod sees a different directory than the host does.
+# Returns 2 when that cannot be told; restarting then could only take the share down.
+stale_pod_folders() {
+  local folders host mount want got
+
+  folders="$(python3 -I "${REPO_ROOT}/deploy/k3s/render_volumes.py" folders)" || return 2
+  # Every source must exist first: a pod restarted while one is missing would stay pending.
+  while IFS=$'\t' read -r host mount; do
+    [[ -z "${host}" ]] || stat "${host}" >/dev/null 2>&1 || return 2
+  done <<<"${folders}"
+
+  while IFS=$'\t' read -r host mount; do
+    [[ -n "${host}" ]] || continue
+    want="$(stat -c '%d:%i' "${host}")" || return 2
+    got="$(pod_kubectl exec deploy/snowbridge-files-web -- stat -c '%d:%i' "${mount}" </dev/null)" || return 2
+    [[ "${want}" == "${got}" ]] || printf '%s\n' "${mount}"
+  done <<<"${folders}"
+}
+
+check_pod_folders() {
+  local stale
+
+  if ! stale="$(stale_pod_folders)"; then
+    log "warning: could not compare the pod's share folders with the host; leaving the pod as it is"
+    return 0
+  fi
+  [[ -n "${stale}" ]] || return 0
+
+  log "the K3s pod does not see the current content of: $(tr '\n' ' ' <<<"${stale}")"
+  (( RESTART == 1 )) || fail "rerun with --restart to restart the pod"
+  pod_kubectl rollout restart deployment/snowbridge-files-web
+  pod_kubectl rollout status deployment/snowbridge-files-web --timeout=180s
+  stale="$(stale_pod_folders)" || fail "could not check the share folders after restarting the pod"
+  [[ -z "${stale}" ]] || fail "the restarted pod still does not see: $(tr '\n' ' ' <<<"${stale}")"
+}
+
 main() {
   parse_args "$@"
   command_exists curl || fail "curl not found"
@@ -248,8 +297,9 @@ main() {
   if k3s_serves_filebrowser "${REPO_ROOT}"; then
     [[ -n "${URL}" ]] || URL="http://127.0.0.1:${FILEBROWSER_HTTP_PORT:-8080}/"
     log "File Browser is served by the K3s pod; not touching the host container"
-    wait_for_backend && exit 0
-    fail "the K3s pod is not answering at ${URL}; run deploy/deploy.sh --mode k3s status"
+    wait_for_backend || fail "the K3s pod is not answering at ${URL}; run deploy/deploy.sh --mode k3s status"
+    check_pod_folders
+    exit 0
   fi
 
   load_env_if_needed

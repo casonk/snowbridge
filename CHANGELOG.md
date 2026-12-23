@@ -4,6 +4,12 @@ All notable changes to `snowbridge` are documented here.
 
 ## Unreleased
 
+### Fixed
+- While the K3s pod serves File Browser, the backend watchdog now restarts a pod whose share folders differ from the host's, as happens when it started before an encrypted volume was unlocked and kept serving the empty directory underneath.
+
+### Added
+- `docs/cloud-publication-modes.md`: a proposal (not implemented) for read-only browsing, one-way copy and encrypted backup of cloud accounts.
+
 ### Changed
 - CI: jobs are skipped when a change cannot affect them (rules in `ci.yml`).
 

@@ -56,7 +56,7 @@ class CheckFileBrowserBackendTests(unittest.TestCase):
             time.sleep(0.01)
         return proc.pid
 
-    def _run(self, **extra_env: str) -> subprocess.CompletedProcess[str]:
+    def _run(self, *args: str, **extra_env: str) -> subprocess.CompletedProcess[str]:
         env = {
             **os.environ,
             "PATH": f"{self.bin}:/usr/bin:/bin",
@@ -65,7 +65,7 @@ class CheckFileBrowserBackendTests(unittest.TestCase):
             **extra_env,
         }
         return subprocess.run(
-            ["bash", str(SCRIPT), "--url", "http://127.0.0.1:8080/"],
+            ["bash", str(SCRIPT), "--url", "http://127.0.0.1:8080/", *args],
             capture_output=True,
             text=True,
             env=env,
@@ -108,7 +108,89 @@ class CheckFileBrowserBackendTests(unittest.TestCase):
         state = self.tmp / "state"
         state.mkdir()
         (state / "deploy-mode").write_text("k3s\n", encoding="utf-8")
-        return {"SNOWBRIDGE_FILES_STATE_DIR": str(state)}
+        # Never read this machine's real share layout (and so never reach a real cluster).
+        return {
+            "SNOWBRIDGE_FILES_STATE_DIR": str(state),
+            "SNOWBRIDGE_FILES_LAYOUT": str(self.tmp / "folders.ini"),
+        }
+
+    def _k3s_pod(self, *, stale: bool, fixed_by_restart: bool = True) -> tuple[dict[str, str], Path]:
+        """A share with one folder and a fake kubectl whose pod does or does not see it."""
+        source = self.tmp / "source"
+        source.mkdir()
+        (self.tmp / "folders.ini").write_text(
+            f"[global]\nshare_root = {self.tmp}/share\n[folder Documents]\nsource = {source}\n",
+            encoding="utf-8",
+        )
+        info = source.stat()
+        good = f"{info.st_dev}:{info.st_ino}"
+        seen = self.tmp / "seen"
+        seen.write_text("1:1\n" if stale else f"{good}\n", encoding="utf-8")
+        calls = self.tmp / "kubectl.log"
+        after = good if fixed_by_restart else "1:1"
+        self._write_tool(
+            "kubectl",
+            "#!/usr/bin/env bash\n"
+            f'echo "$*" >> "{calls}"\n'
+            'case "$*" in\n'
+            f'  *" exec "*) cat "{seen}" ;;\n'
+            f'  *"rollout restart"*) echo "{after}" > "{seen}" ;;\n'
+            "esac\n",
+        )
+        return self._k3s_marker(), calls
+
+    def test_k3s_mode_restarts_a_pod_that_does_not_see_the_mounted_folder(self) -> None:
+        env, calls = self._k3s_pod(stale=True)
+
+        result = self._run("--restart", **env)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("rollout restart deployment/snowbridge-files-web", calls.read_text())
+        self.assertIn("/srv/Documents", calls.read_text())
+
+    def test_k3s_mode_leaves_a_pod_with_current_folders_alone(self) -> None:
+        env, calls = self._k3s_pod(stale=False)
+
+        result = self._run("--restart", **env)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertNotIn("rollout", calls.read_text())
+
+    def test_k3s_mode_fails_when_a_restart_does_not_refresh_the_folder(self) -> None:
+        env, _calls = self._k3s_pod(stale=True, fixed_by_restart=False)
+
+        result = self._run("--restart", **env)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("still does not see", result.stdout + result.stderr)
+
+    def test_k3s_mode_without_restart_only_reports_a_stale_folder(self) -> None:
+        env, calls = self._k3s_pod(stale=True)
+
+        result = self._run(**env)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("rollout", calls.read_text())
+
+    def test_k3s_mode_does_not_restart_while_a_source_folder_is_missing(self) -> None:
+        env, calls = self._k3s_pod(stale=True)
+        (self.tmp / "source").rmdir()
+
+        result = self._run("--restart", **env)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("warning", result.stdout + result.stderr)
+        self.assertFalse(calls.exists())
+
+    def test_k3s_mode_warns_and_does_not_restart_when_the_pod_cannot_be_read(self) -> None:
+        env, calls = self._k3s_pod(stale=True)
+        self._write_tool("kubectl", f'#!/usr/bin/env bash\necho "$*" >> "{calls}"\nexit 1\n')
+
+        result = self._run("--restart", **env)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("warning", result.stdout + result.stderr)
+        self.assertNotIn("rollout", calls.read_text())
 
     def test_k3s_mode_never_recreates_the_host_container(self) -> None:
         # The pod holds the port and the host container is stopped on purpose: even with a

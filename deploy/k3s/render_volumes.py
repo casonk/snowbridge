@@ -10,6 +10,7 @@ Usage:
   render_volumes.py workload  NODE   < 20-deployment.yaml > deployment.yaml
   render_volumes.py paths                                  one host path per line (for labelling)
   render_volumes.py mounts                                 the share folder mount paths in the pod, one per line
+  render_volumes.py folders                                "host path<TAB>mount path" for each share folder
 
 Machine-specific values come from the gitignored share layout and from
 environment variables; nothing is committed:
@@ -149,7 +150,7 @@ def render_workload(template: str, volumes: list[dict]) -> str:
 
 
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in {"volumes", "workload", "paths", "mounts"}:
+    if not argv or argv[0] not in {"volumes", "workload", "paths", "mounts", "folders"}:
         print(__doc__, file=sys.stderr)
         return 2
     try:
@@ -158,6 +159,8 @@ def main(argv: list[str]) -> int:
             print("\n".join(volume["host"] for volume in volumes))
         elif argv[0] == "mounts":
             print("\n".join(v["mount"] for v in volumes if v["name"].startswith("folder-")))
+        elif argv[0] == "folders":
+            print("\n".join(f"{v['host']}\t{v['mount']}" for v in volumes if v["name"].startswith("folder-")))
         elif argv[0] == "volumes":
             if len(argv) < 2:
                 print("usage: render_volumes.py volumes NODE", file=sys.stderr)
